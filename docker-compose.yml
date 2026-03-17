@@ -1,0 +1,50 @@
+version: "3.9"
+
+services:
+
+  # ── Streamlit UI ────────────────────────────────────────────────────────────
+  streamlit:
+    build: .
+    container_name: rag_streamlit
+    ports:
+      - "8501:8501"
+    environment:
+      - LLM_PROVIDER=${LLM_PROVIDER:-huggingface}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - HUGGINGFACEHUB_API_TOKEN=${HUGGINGFACEHUB_API_TOKEN:-}
+      - HF_MODEL_ID=${HF_MODEL_ID:-mistralai/Mistral-7B-Instruct-v0.2}
+    volumes:
+      - ./data:/app/data
+      - ./embeddings:/app/embeddings
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ── FastAPI Backend ─────────────────────────────────────────────────────────
+  api:
+    build: .
+    container_name: rag_api
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --workers 2
+    ports:
+      - "8000:8000"
+    environment:
+      - LLM_PROVIDER=${LLM_PROVIDER:-huggingface}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - HUGGINGFACEHUB_API_TOKEN=${HUGGINGFACEHUB_API_TOKEN:-}
+    volumes:
+      - ./data:/app/data
+      - ./embeddings:/app/embeddings
+    restart: unless-stopped
+
+  # ── Redis Cache (optional) ──────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: rag_redis
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    profiles:
+      - cache     # only starts with: docker compose --profile cache up
